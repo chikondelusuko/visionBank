@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chiko's Banking System — Demo</title>
+    <meta name="description" content="Single-file demo banking system (client-side) with account creation, login, deposit, withdraw, transfer and transaction history." />
+    <style>
+        /* --- Reset & base --- */
+        :root{
+            --bg:#0f1724; --card:#0b1220; --muted:#94a3b8; --accent:#00c2a8; --danger:#ff6b6b; --glass: rgba(255,255,255,0.03);
+            --max-width:1100px;
+            color-scheme: dark;
+        }
+        *{box-sizing:border-box}
+        html,body{height:100%;margin:0;font-family:Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;color:#e6eef6;background:linear-gradient(180deg,var(--bg),#071028);-webkit-font-smoothing:antialiased}
+        .app{max-width:var(--max-width);margin:28px auto;padding:20px;display:grid;grid-template-columns:320px 1fr;gap:20px}
+        header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px}
+        .brand{display:flex;align-items:center;gap:12px}
+        .logo{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#60a5fa);display:flex;align-items:center;justify-content:center;font-weight:700;color:#04263a}
+        h1{margin:0;font-size:1.1rem}
+        p.lead{margin:0;color:var(--muted);font-size:0.9rem}
+
+        /* --- sidebar --- */
+        .sidebar{background:linear-gradient(180deg,var(--card),#071422);padding:16px;border-radius:12px;min-height:480px}
+        .section{margin-bottom:18px}
+        label{display:block;font-size:0.85rem;color:var(--muted);margin-bottom:6px}
+        input,select,button,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit}
+        .accounts-list{display:flex;flex-direction:column;gap:8px;max-height:220px;overflow:auto;padding-right:6px}
+        .account-item{display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);cursor:pointer}
+        .account-item[aria-current="true"]{outline:2px solid rgba(0,194,168,0.14)}
+        .small{font-size:0.85rem;color:var(--muted)}
+
+        /* --- main --- */
+        .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:18px;border-radius:12px;min-height:120px}
+        .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+        .controls{display:flex;gap:8px}
+        .tx-list{max-height:320px;overflow:auto;margin-top:12px}
+        .tx{display:flex;justify-content:space-between;padding:10px;border-radius:8px;margin-bottom:8px}
+        .tx.credit{background:linear-gradient(90deg, rgba(0,194,168,0.06), transparent)}
+        .tx.debit{background:linear-gradient(90deg, rgba(255,107,107,0.06), transparent)}
+
+        footer{grid-column:1/-1;text-align:center;color:var(--muted);font-size:0.9rem;margin-top:6px}
+
+        /* responsive */
+        @media (max-width:880px){.app{grid-template-columns:1fr;}.sidebar{order:2}.main{order:1}}
+    </style>
+</head>
+<body>
+    <div class="app" role="application" aria-label="Chiko Banking Demo">
+        <header>
+            <div class="brand">
+                <div class="logo">CB</div>
+                <div>
+                    <h1>Chiko's Banking System</h1>
+                    <p class="lead">Client-side demo. Data stays in your browser's storage.</p>
+                </div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center">
+                <button id="helpBtn" title="Help">Help</button>
+                <button id="logoutBtn" style="display:none">Logout</button>
+            </div>
+        </header>
+
+        <aside class="sidebar" aria-labelledby="accountsHeading">
+            <div class="section">
+                <h3 id="accountsHeading">Accounts</h3>
+                <div class="accounts-list" id="accountsList" role="list"></div>
+            </div>
+
+            <div class="section">
+                <h4>Create account</h4>
+                <label for="newName">Full name</label>
+                <input id="newName" placeholder="e.g., Chiko Lusuko" />
+                <label for="newPin">4-digit PIN</label>
+                <input id="newPin" type="password" inputmode="numeric" maxlength="6" placeholder="1234" />
+                <div style="display:flex;gap:8px;margin-top:8px">
+                    <button id="createBtn">Create</button>
+                    <button id="demoBtn">Add Demo</button>
+                </div>
+            </div>
+
+            <div class="section">
+                <h4>Import / Export</h4>
+                <p class="small">Export your local data (keep it private).</p>
+                <div style="display:flex;gap:8px">
+                    <button id="exportBtn">Export JSON</button>
+                    <button id="importBtn">Import JSON</button>
+                </div>
+                <input id="importFile" type="file" accept="application/json" style="display:none;margin-top:8px" />
+            </div>
+        </aside>
+
+        <main class="main">
+            <div class="card">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                    <div>
+                        <h2 id="acctName">Not signed in</h2>
+                        <div class="small">Balance: <strong id="balance">0.00</strong> <span class="small" id="acctId"></span></div>
+                    </div>
+                    <div id="signedControls" style="display:flex;gap:10px;align-items:center">
+                        <button id="refreshBtn">Refresh</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid" style="margin-top:12px">
+                <div class="card">
+                    <h4>Deposit</h4>
+                    <label for="depAmount">Amount</label>
+                    <input id="depAmount" type="number" min="0.01" step="0.01" />
+                    <label for="depDesc">Description (optional)</label>
+                    <input id="depDesc" />
+                    <div style="display:flex;gap:8px;margin-top:8px">
+                        <button id="depBtn">Deposit</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h4>Withdraw</h4>
+                    <label for="wdAmount">Amount</label>
+                    <input id="wdAmount" type="number" min="0.01" step="0.01" />
+                    <label for="wdDesc">Description (optional)</label>
+                    <input id="wdDesc" />
+                    <div style="display:flex;gap:8px;margin-top:8px">
+                        <button id="wdBtn">Withdraw</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:12px">
+                <h4>Transfer</h4>
+                <label for="toSelect">Send to</label>
+                <select id="toSelect"></select>
+                <label for="trAmount">Amount</label>
+                <input id="trAmount" type="number" min="0.01" step="0.01" />
+                <label for="trDesc">Description</label>
+                <input id="trDesc" />
+                <div style="display:flex;gap:8px;margin-top:8px">
+                    <button id="trBtn">Transfer</button>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:12px">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                    <h4>Transactions</h4>
+                    <div style="display:flex;gap:8px;align-items:center">
+                        <input id="txFilter" placeholder="search description or type" />
+                        <button id="clearTxBtn">Clear</button>
+                    </div>
+                </div>
+                <div class="tx-list" id="txList" aria-live="polite"></div>
+            </div>
+        </main>
+
+        <footer>
+            Built for demo & learning. Not for production use. Your data remains in your browser's localStorage.
+        </footer>
+    </div>
+
+    <!-- Help modal (simple) -->
+    <div id="helpModal" role="dialog" aria-modal="true" aria-hidden="true" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);padding:20px">
+        <div style="max-width:720px;width:100%;background:linear-gradient(180deg,#071321,#04101a);padding:18px;border-radius:12px;color:var(--muted)">
+            <h3 style="margin-top:0">How this demo works</h3>
+            <ul>
+                <li>Create an account with a name and 4-digit PIN (PIN is hashed; still only for demo)</li>
+                <li>Use Deposit/Withdraw/Transfer to manage balances. Transactions are stored locally.</li>
+                <li>Export to download a JSON backup or import to restore (no cloud).</li>
+            </ul>
+            <p style="font-size:0.9rem">Security note: This is a client-only demo. Do not store real secrets or money here.</p>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+                <button id="closeHelp">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* -------------------- Data layer (localStorage) -------------------- */
+        const STORAGE_KEY = 'chiko_bank_v1';
+
+        function loadData(){
+            try{
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if(!raw) return {accounts:{}, nextId:1};
+                return JSON.parse(raw);
+            }catch(e){
+                console.error('Failed to load data', e);
+                return {accounts:{}, nextId:1};
+            }
+        }
+
+        function saveData(data){
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        }
+
+        // create initial demo accounts on first run
+        function ensureSeed(){
+            const data = loadData();
+            if(Object.keys(data.accounts).length === 0){
+                // create two demo accounts with known PINs (1234 and 4321)
+                createAccount('Alice Demo', '1234', true, data);
+                createAccount('Bob Demo', '4321', true, data);
+                saveData(data);
+            }
+        }
+
+        /* -------------------- Crypto helpers -------------------- */
+        async function hashPin(pin){
+            // returns hex SHA-256 string of the pin (demo only)
+            const enc = new TextEncoder();
+            const hash = await crypto.subtle.digest('SHA-256', enc.encode(pin));
+            return Array.from(new Uint8Array(hash)).map(b=>b.toString(16).padStart(2,'0')).join('');
+        }
+
+        /* -------------------- Business logic -------------------- */
+        function createAccount(name, pin, skipSave=false, dataArg){
+            // returns account object
+            const data = dataArg || loadData();
+            const id = String(data.nextId++);
+            const account = {id, name, pinHash: null, balance: 0, transactions: []};
+            // hash pin asynchronously but allow caller to continue — store placeholder until hashed
+            hashPin(pin).then(h=>{ account.pinHash = h; saveData(data); });
+            data.accounts[id] = account;
+            if(!skipSave) saveData(data);
+            return account;
+        }
+
+        async function verifyPin(account, pin){
+            if(!account || !account.pinHash) return false;
+            const h = await hashPin(pin);
+            return h === account.pinHash;
+        }
+
+        function addTransaction(account, tx){
+            account.transactions.unshift(tx); // newest first
+            saveData(loadData());
+        }
+
+        async function deposit(account, amount, desc){
+            amount = Number(amount);
+            if(isNaN(amount) || amount <= 0) throw new Error('Invalid amount');
+            account.balance = Number((account.balance + amount).toFixed(2));
+            const tx = {id:Date.now()+Math.random(), type:'deposit', amount, date:new Date().toISOString(), desc:desc||'Deposit', balanceAfter:account.balance};
+            addTransaction(account, tx);
+        }
+
+        async function withdraw(account, amount, desc){
+            amount = Number(amount);
+            if(isNaN(amount) || amount <= 0) throw new Error('Invalid amount');
+            if(amount > account.balance) throw new Error('Insufficient funds');
+            account.balance = Number((account.balance - amount).toFixed(2));
+            const tx = {id:Date.now()+Math.random(), type:'withdraw', amount, date:new Date().toISOString(), desc:desc||'Withdraw', balanceAfter:account.balance};
+            addTransaction(account, tx);
+        }
+
+        async function transfer(fromAcc, toAcc, amount, desc){
+            amount = Number(amount);
+            if(isNaN(amount) || amount <= 0) throw new Error('Invalid amount');
+            if(fromAcc.id === toAcc.id) throw new Error('Cannot transfer to the same account');
+            if(amount > fromAcc.balance) throw new Error('Insufficient funds');
+            fromAcc.balance = Number((fromAcc.balance - amount).toFixed(2));
+            toAcc.balance = Number((toAcc.balance + amount).toFixed(2));
+            const now = new Date().toISOString();
+            const txOut = {id:Date.now()+Math.random(), type:'transfer-out', amount, to:toAcc.id, date:now, desc:desc||('Transfer to '+toAcc.name), balanceAfter:fromAcc.balance};
+            const txIn = {id:Date.now()+Math.random(), type:'transfer-in', amount, from:fromAcc.id, date:now, desc:desc||('Transfer from '+fromAcc.name), balanceAfter:toAcc.balance};
+            addTransaction(fromAcc, txOut);
+            addTransaction(toAcc, txIn);
+        }
+
+        /* -------------------- UI wiring -------------------- */
+        const qs = s => document.querySelector(s);
+        const qsa = s => Array.from(document.querySelectorAll(s));
+
+        // elements
+        const accountsList = qs('#accountsList');
+        const acctName = qs('#acctName');
+        const balanceEl = qs('#balance');
+        const acctIdEl = qs('#acctId');
+        const createBtn = qs('#createBtn');
+        const demoBtn = qs('#demoBtn');
+        const newName = qs('#newName');
+        const newPin = qs('#newPin');
+        const exportBtn = qs('#exportBtn');
+        const importBtn = qs('#importBtn');
+        const importFile = qs('#importFile');
+        const toSelect = qs('#toSelect');
+        const depBtn = qs('#depBtn');
+        const wdBtn = qs('#wdBtn');
+        const trBtn = qs('#trBtn');
+        const depAmount = qs('#depAmount');
+        const depDesc = qs('#depDesc');
+        const wdAmount = qs('#wdAmount');
+        const wdDesc = qs('#wdDesc');
+        const trAmount = qs('#trAmount');
+        const trDesc = qs('#trDesc');
+        const txList = qs('#txList');
+        const txFilter = qs('#txFilter');
+        const logoutBtn = qs('#logoutBtn');
+        const helpBtn = qs('#helpBtn');
+        const helpModal = qs('#helpModal');
+        const closeHelp = qs('#closeHelp');
+
+        let DATA = loadData();
+        let currentAccountId = null; // string
+
+        function renderAccounts(){
+            DATA = loadData();
+            accountsList.innerHTML = '';
+            const accounts = Object.values(DATA.accounts).sort((a,b)=>a.name.localeCompare(b.name));
+            for(const acc of accounts){
+                const el = document.createElement('div');
+                el.className = 'account-item';
+                el.tabIndex = 0;
+                el.setAttribute('role','button');
+                el.innerHTML = `<div><strong>${escapeHtml(acc.name)}</strong><div class="small">ID ${acc.id} · ${acc.balance.toFixed(2)}</div></div>`+
+                                             `<div><button data-id="${acc.id}" class="signBtn">Sign</button></div>`;
+                accountsList.appendChild(el);
+            }
+            // attach sign button handlers
+            qsa('.signBtn').forEach(b=>b.addEventListener('click', async (e)=>{
+                const id = e.target.dataset.id;
+                const pin = prompt('Enter your PIN for account ID '+id);
+                if(pin === null) return;
+                const account = loadData().accounts[id];
+                const ok = await verifyPin(account, pin);
+                if(!ok){ alert('Invalid PIN'); return; }
+                signIn(id);
+            }));
+            populateToSelect();
+        }
+
+        function escapeHtml(s){ return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+        function populateToSelect(){
+            toSelect.innerHTML = '';
+            const accounts = Object.values(loadData().accounts).sort((a,b)=>a.name.localeCompare(b.name));
+            const opt = document.createElement('option'); opt.value=''; opt.textContent='Select recipient'; toSelect.appendChild(opt);
+            for(const a of accounts){
+                const o = document.createElement('option'); o.value = a.id; o.textContent = `${a.name} (ID ${a.id})`; toSelect.appendChild(o);
+            }
+        }
+
+        function renderSignedIn(){
+            const data = loadData();
+            const acc = data.accounts[currentAccountId];
+            if(!acc){ signOut(); return; }
+            acctName.textContent = acc.name;
+            balanceEl.textContent = acc.balance.toFixed(2);
+            acctIdEl.textContent = `ID ${acc.id}`;
+            logoutBtn.style.display = 'inline-block';
+            renderTxList(acc.transactions);
+        }
+
+        function renderTxList(txs){
+            const q = txFilter.value.trim().toLowerCase();
+            txList.innerHTML = '';
+            const filtered = txs.filter(t => !q || (t.desc && t.desc.toLowerCase().includes(q)) || (t.type && t.type.includes(q)) );
+            for(const t of filtered){
+                const el = document.createElement('div');
+                el.className = 'tx '+(t.type.includes('out')||t.type==='withdraw' ? 'debit' : 'credit');
+                el.innerHTML = `<div><div style="font-weight:600">${escapeHtml(t.desc||t.type)}</div><div class="small">${new Date(t.date).toLocaleString()}</div></div><div style="text-align:right"><div>${t.amount.toFixed(2)}</div><div class="small">Bal ${t.balanceAfter.toFixed(2)}</div></div>`;
+                txList.appendChild(el);
+            }
+            if(filtered.length === 0) txList.innerHTML = '<div class="small">No transactions</div>';
+        }
+
+        function signIn(id){
+            currentAccountId = id;
+            localStorage.setItem(STORAGE_KEY+'_current', id);
+            renderSignedIn();
+        }
+
+        function signOut(){
+            currentAccountId = null;
+            localStorage.removeItem(STORAGE_KEY+'_current');
+            acctName.textContent = 'Not signed in';
+            balanceEl.textContent = '0.00';
+            acctIdEl.textContent = '';
+            logoutBtn.style.display = 'none';
+            txList.innerHTML = '';
+        }
+
+        // event handlers
+        createBtn.addEventListener('click', async ()=>{
+            const name = newName.value.trim();
+            const pin = newPin.value.trim();
+            if(!name || !pin){ alert('Enter name and PIN'); return; }
+            if(pin.length < 4) { if(!confirm('PIN shorter than 4 digits — continue?')) return; }
+            const acc = createAccount(name, pin);
+            DATA = loadData();
+            renderAccounts();
+            newName.value = '';
+            newPin.value = '';
+            alert('Account created. Click Sign next to it and enter PIN to sign in. ID: '+acc.id);
+        });
+
+        demoBtn.addEventListener('click', ()=>{
+            ensureSeed();
+            renderAccounts();
+            alert('Added demo accounts (Alice and Bob). Use Sign and PIN 1234 or 4321.');
+        });
+
+        depBtn.addEventListener('click', async ()=>{
+            if(!currentAccountId){ alert('Sign in first'); return; }
+            try{
+                const acc = loadData().accounts[currentAccountId];
+                await deposit(acc, depAmount.value, depDesc.value);
+                saveData(loadData());
+                renderSignedIn(); renderAccounts();
+                depAmount.value = ''; depDesc.value='';
+            }catch(e){ alert(e.message); }
+        });
+
+        wdBtn.addEventListener('click', async ()=>{
+            if(!currentAccountId){ alert('Sign in first'); return; }
+            try{
+                const acc = loadData().accounts[currentAccountId];
+                await withdraw(acc, wdAmount.value, wdDesc.value);
+                saveData(loadData());
+                renderSignedIn(); renderAccounts();
+                wdAmount.value=''; wdDesc.value='';
+            }catch(e){ alert(e.message); }
+        });
+
+        trBtn.addEventListener('click', async ()=>{
+            if(!currentAccountId){ alert('Sign in first'); return; }
+            const toId = toSelect.value;
+            if(!toId){ alert('Choose a recipient'); return; }
+            try{
+                const data = loadData();
+                const from = data.accounts[currentAccountId];
+                const to = data.accounts[toId];
+                await transfer(from, to, trAmount.value, trDesc.value);
+                saveData(data);
+                renderSignedIn(); renderAccounts();
+                trAmount.value=''; trDesc.value='';
+            }catch(e){ alert(e.message); }
+        });
+
+        exportBtn.addEventListener('click', ()=>{
+            const blob = new Blob([JSON.stringify(loadData(), null, 2)], {type:'application/json'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = 'chiko_bank_backup.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+        });
+
+        importBtn.addEventListener('click', ()=> importFile.click());
+        importFile.addEventListener('change', async (e)=>{
+            const f = e.target.files[0]; if(!f) return;
+            const text = await f.text();
+            try{
+                const imported = JSON.parse(text);
+                // simple validation
+                if(!imported || typeof imported !== 'object' || !imported.accounts){ alert('Invalid backup'); return; }
+                saveData(imported);
+                DATA = loadData();
+                renderAccounts();
+                alert('Imported backup.');
+            }catch(ex){ alert('Failed to import: '+ex.message); }
+        });
+
+        txFilter.addEventListener('input', ()=>{
+            if(!currentAccountId) return; renderSignedIn();
+        });
+
+        logoutBtn.addEventListener('click', ()=> signOut());
+
+        helpBtn.addEventListener('click', ()=>{ helpModal.style.display='flex'; helpModal.setAttribute('aria-hidden','false'); });
+        closeHelp.addEventListener('click', ()=>{ helpModal.style.display='none'; helpModal.setAttribute('aria-hidden','true'); });
+        helpModal.addEventListener('click', (e)=>{ if(e.target === helpModal){ helpModal.style.display='none'; helpModal.setAttribute('aria-hidden','true'); } });
+
+        // on load
+        (function init(){
+            // migrate or create seed
+            ensureSeed();
+            DATA = loadData();
+            renderAccounts();
+            // restore signed in
+            const saved = localStorage.getItem(STORAGE_KEY+'_current');
+            if(saved && DATA.accounts[saved]){ currentAccountId = saved; renderSignedIn(); }
+        })();
+
+        // small utilities for demo
+        function saveData(d){ localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); }
+
+    </script>
+</body>
+</html>

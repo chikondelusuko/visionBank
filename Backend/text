@@ -1,0 +1,53 @@
+/backend
+ ├── src/
+ │    ├── config/
+ │    │     ├── db.config.js        # Database connection (PostgreSQL/MySQL)
+ │    │     ├── server.config.js    # Server port, environment variables
+ │    │     └── auth.config.js      # JWT or OAuth settings
+ │    │
+ │    ├── models/
+ │    │     ├── user.model.js       # User accounts, KYC info
+ │    │     ├── account.model.js    # Account balances, types (savings, current)
+ │    │     ├── transaction.model.js# Transactions (debit, credit, transfers)
+ │    │     └── audit.model.js      # Logs for compliance & auditing
+ │    │
+ │    ├── controllers/
+ │    │     ├── auth.controller.js      # Login, register, logout
+ │    │     ├── account.controller.js   # Create, update, view balances
+ │    │     ├── transaction.controller.js# Deposit, withdraw, transfer
+ │    │     └── report.controller.js    # Statements, summaries
+ │    │
+ │    ├── services/
+ │    │     ├── auth.service.js         # Handles JWT creation, password hashing
+ │    │     ├── account.service.js      # Business logic for account operations
+ │    │     ├── transaction.service.js  # Double-entry logic & validation
+ │    │     └── notification.service.js # Sends SMS/Email alerts
+ │    │
+ │    ├── routes/
+ │    │     ├── auth.routes.js
+ │    │     ├── account.routes.js
+ │    │     ├── transaction.routes.js
+ │    │     └── index.js                # Combines all routes
+ │    │
+ │    ├── middleware/
+ │    │     ├── auth.middleware.js      # JWT verification
+ │    │     ├── error.middleware.js     # Handles API errors gracefully
+ │    │     └── validation.middleware.js# Input data validation
+ │    │
+ │    ├── utils/
+ │    │     ├── logger.js               # Logs all actions for audit
+ │    │     ├── response.js             # Standard JSON response format
+ │    │     └── encryption.js           # Hashing & encryption functions
+ │    │
+ │    ├── tests/
+ │    │     ├── account.test.js
+ │    │     ├── transaction.test.js
+ │    │     └── auth.test.js
+ │    │
+ │    └── app.js                        # Main application file
+ │
+ ├── package.json                       # Node.js dependencies
+ ├── .env                               # Environment variables (keys, secrets)
+ ├── Dockerfile                         # Containerization setup
+ ├── README.md
+ └── server.js                          # Starts the backend server
